@@ -5,6 +5,7 @@
 ![Hancock Banner](https://img.shields.io/badge/CyberViser-Hancock-00ff88?style=for-the-badge&logo=hackthebox&logoColor=black)
 
 [![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
+[![Python Package CI](https://github.com/GulfOfAmerica/CyberViser-ViserHub-standalone/actions/workflows/python-package-conda.yml/badge.svg)](https://github.com/GulfOfAmerica/CyberViser-ViserHub-standalone/actions/workflows/python-package-conda.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://python.org)
 [![Model](https://img.shields.io/badge/Model-Mistral%207B-orange?logo=huggingface)](https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.3)
 [![NVIDIA NIM](https://img.shields.io/badge/NVIDIA-NIM-76b900?logo=nvidia)](https://build.nvidia.com)
@@ -397,32 +398,3 @@ Setup: `bash scripts/setup-fuzz-ci.sh`
 ---
 
 ## 🤝 Contributing
-
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
-
-1. Fork the repo
-2. Create a feature branch: `git checkout -b feat/my-feature`
-3. Commit your changes: `git commit -m 'feat: add my feature'`
-4. Push and open a PR
-
----
-
-## 📄 License
-
-**CyberViser / 0ai-Cyberviser Project License** — see [LICENSE](LICENSE) for repository terms and [OWNERSHIP.md](OWNERSHIP.md) for the control notice.
-
-- ✅ View and study the code
-- ✅ Run locally for personal or internal non-commercial evaluation
-- ✅ Submit contributions for maintainer review
-- ❗ Commercial or production use requires a separate written agreement
-- ❗ Branding, repository administration, and merge approval remain controlled by Johnny Watters / `0ai-Cyberviser`
-- ❗ Third-party materials and non-assigned contributions remain governed by their own terms
-- ❗ Maintainers may require additional written rights confirmation before merging a contribution
-
-**Project contacts:** `0ai@cyberviserai.com` · `cyberviser@proton.me`
-
----
-
-<div align="center">
-Maintained by <a href="https://github.com/0ai-Cyberviser">Johnny Watters (0ai-Cyberviser)</a> · Powered by NVIDIA NIM · Mistral 7B · LoRA
-</div>

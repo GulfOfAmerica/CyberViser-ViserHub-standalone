@@ -113,7 +113,7 @@ class HancockClient:
         base_url: str = "https://integrate.api.nvidia.com/v1",
     ):
         require_openai(OpenAI)
-        key = api_key or os.environ.get("NVIDIA_API_KEY")
+        key = (api_key or os.environ.get("NVIDIA_API_KEY") or "").strip()
         if not key:
             raise ValueError(
                 "NVIDIA_API_KEY not set. Pass api_key= or set the env var."
@@ -143,7 +143,10 @@ class HancockClient:
             max_tokens=max_tokens,
             stream=False,
         )
-        return resp.choices[0].message.content or ""
+        choices = getattr(resp, "choices", None) or []
+        if not choices or getattr(choices[0], "message", None) is None:
+            return ""
+        return choices[0].message.content or ""
 
     # ── Public API ────────────────────────────────────────────────────────────
     def ask(self, question: str, mode: str = "auto") -> str:
