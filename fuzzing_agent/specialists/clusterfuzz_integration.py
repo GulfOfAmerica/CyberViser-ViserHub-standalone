@@ -35,13 +35,27 @@ def write_clusterfuzzlite_config(
     overrides: dict | None = None,
 ) -> Path:
     """Write a config.yml for ClusterFuzzLite."""
-    import yaml  # optional dep; deferred import
-
     config = {**DEFAULT_CONFIG, **(overrides or {})}
     config_path = Path(config_dir)
     config_path.mkdir(parents=True, exist_ok=True)
     out = config_path / "config.yml"
-    out.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    try:
+        import yaml  # optional dep; deferred import
+
+        rendered = yaml.safe_dump(config, sort_keys=False)
+    except ImportError:
+        lines: list[str] = []
+        for k, v in config.items():
+            if isinstance(v, bool):
+                lines.append(f"{k}: {'true' if v else 'false'}")
+            elif isinstance(v, list):
+                lines.append(f"{k}:")
+                for item in v:
+                    lines.append(f"- {item}")
+            else:
+                lines.append(f"{k}: {v}")
+        rendered = "\n".join(lines) + "\n"
+    out.write_text(rendered, encoding="utf-8")
     return out
 
 
