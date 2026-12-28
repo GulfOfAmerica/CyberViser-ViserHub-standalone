@@ -35,8 +35,14 @@ import hmac
 import json
 import os
 import sys
+import uuid
 import readline  # noqa: F401 — enables arrow-key history in CLI
 from hancock_constants import OPENAI_IMPORT_ERROR_MSG, require_openai
+from hancock_diagnostics import (
+    collect_diagnostics,
+    render_diagnostics_markdown,
+    render_diagnostics_text,
+)
 
 try:
     from openai import OpenAI
@@ -477,15 +483,20 @@ def build_app(client, model: str):
 
     @app.after_request
     def _add_rate_headers(response):
-        """Attach X-RateLimit-* headers to every response."""
+        """Attach X-RateLimit-*, X-Request-ID, and security headers to every response."""
         import time
         ip = request.remote_addr or "unknown"
         now = time.time()
         recent = [t for t in _rate_counts.get(ip, []) if now - t < _RATE_WINDOW]
         remaining = max(0, _RATE_LIMIT - len(recent))
-        response.headers["X-RateLimit-Limit"]     = str(_RATE_LIMIT)
-        response.headers["X-RateLimit-Remaining"] = str(remaining)
-        response.headers["X-RateLimit-Window"]    = "60s"
+        req_id = (request.headers.get("X-Request-ID") or "").strip()[:128] or str(uuid.uuid4())
+        response.headers["X-Request-ID"]            = req_id
+        response.headers["X-RateLimit-Limit"]       = str(_RATE_LIMIT)
+        response.headers["X-RateLimit-Remaining"]   = str(remaining)
+        response.headers["X-RateLimit-Window"]      = "60s"
+        response.headers["X-Content-Type-Options"]  = "nosniff"
+        response.headers["X-Frame-Options"]         = "DENY"
+        response.headers["Referrer-Policy"]         = "no-referrer"
         return response
 
     @app.route("/health", methods=["GET"])
@@ -499,8 +510,26 @@ def build_app(client, model: str):
                           "/v1/hunt", "/v1/respond", "/v1/code",
                           "/v1/ciso", "/v1/sigma", "/v1/yara", "/v1/ioc",
                           "/v1/fuzz/generate-harness", "/v1/fuzz/triage",
-                          "/v1/webhook", "/metrics"],
+                          "/v1/webhook", "/v1/readiness", "/metrics"],
         })
+
+    @app.route("/v1/readiness", methods=["GET"])
+    def readiness():
+        """Structured readiness diagnostics & hub inventory (JSON or Markdown)."""
+        report = collect_diagnostics(
+            model=model,
+            rate_limit=_RATE_LIMIT,
+            rate_window_seconds=_RATE_WINDOW,
+        )
+        status_code = 200 if report["ready"] else 503
+        fmt = (request.args.get("format") or "json").strip().lower()
+        if fmt in ("md", "markdown"):
+            return Response(
+                render_diagnostics_markdown(report),
+                status=status_code,
+                mimetype="text/markdown; charset=utf-8",
+            )
+        return jsonify(report), status_code
 
     @app.route("/metrics", methods=["GET"])
     def metrics_endpoint():
@@ -1074,7 +1103,27 @@ def main():
     parser.add_argument("--model",   default=None, help="Model ID (overrides backend default)")
     parser.add_argument("--server",  action="store_true", help="Run as REST API server")
     parser.add_argument("--port",    type=int, default=int(os.getenv("HANCOCK_PORT", "5000")))
+    parser.add_argument("--doctor",  action="store_true", help="Run readiness diagnostics and hub inventory, then exit")
+    parser.add_argument("--format",  choices=["text", "json", "markdown"], default="text", help="Output format for --doctor")
+    parser.add_argument("--json",    action="store_true", dest="json_output", help="Shorthand for --format json with --doctor")
+    parser.add_argument("--output",  default=None, help="Write --doctor report to a file path")
     args = parser.parse_args()
+
+    if args.doctor:
+        report = collect_diagnostics(model=args.model)
+        fmt = "json" if args.json_output else args.format
+        if fmt == "json":
+            rendered = json.dumps(report, indent=2) + "\n"
+        elif fmt == "markdown":
+            rendered = render_diagnostics_markdown(report)
+        else:
+            rendered = render_diagnostics_text(report)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as fh:
+                fh.write(rendered)
+        else:
+            print(rendered, end="")
+        sys.exit(0 if report["ready"] else 1)
 
     backend = os.getenv("HANCOCK_LLM_BACKEND", "ollama").lower()
 

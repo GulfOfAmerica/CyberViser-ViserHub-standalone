@@ -104,6 +104,21 @@ python hancock_agent.py
 python hancock_agent.py --server --port 5000
 ```
 
+### Diagnostics & Hub Inventory (`--doctor` / `/v1/readiness`)
+
+Run offline readiness diagnostics and inspect hub modules (collectors, formatters, fuzzing engines, and dependency health) without exposing secrets:
+
+```bash
+# Human-readable summary (exits 0 if ready, 1 if degraded)
+python hancock_agent.py --doctor
+
+# Structured JSON or Markdown export
+python hancock_agent.py --doctor --json
+python hancock_agent.py --doctor --format markdown --output diagnostics.md
+```
+
+When running the REST server, query `GET /v1/readiness` (JSON, or `/v1/readiness?format=markdown`). All API responses also include `X-Request-ID` propagation and security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+
 ### 5. Build the training dataset
 
 ```bash
