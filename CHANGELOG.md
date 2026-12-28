@@ -9,13 +9,15 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Added
-- **`hancock_agent.py --version`** prints `Hancock 0.6.0`; `GET /health` now includes a `version` field
+- **`hancock_agent.py --version`** prints `Hancock 0.7.0`; `GET /health` now includes a `version` field
 - **`--force`** flag for `--doctor --output` to explicitly allow overwriting an existing report file
 
 ### Changed
-- **Version strings aligned to the v0.6.0 release**: `VERSION` in `hancock_agent.py` (was 0.5.0),
-  Python SDK `__version__` and `pyproject.toml` (were 0.4.0), and the `docker-compose.yml` version label (was 0.5.0)
+- **Version strings aligned to the v0.7.0 release**: `VERSION` in `hancock_agent.py` (was 0.6.0),
+  Python SDK `__version__` and `pyproject.toml` (were 0.6.0), and the `docker-compose.yml` version label (was 0.6.0)
 - **POST endpoints reject non-object JSON bodies with HTTP 400** and a JSON error
   (`request body must be a JSON object, got <type>`) instead of an unhandled HTTP 500;
   malformed JSON and empty bodies now return a JSON 400 error instead of Flask's HTML error page

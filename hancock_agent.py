@@ -239,7 +239,7 @@ NIM_BASE_URL    = "https://integrate.api.nvidia.com/v1"
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434") + "/v1"
 DEFAULT_MODEL   = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 CODER_MODEL     = os.getenv("OLLAMA_CODER_MODEL", "qwen2.5-coder:7b")
-VERSION         = "0.6.0"
+VERSION         = "0.7.0"
 
 # ── Available models ──────────────────────────────────────────────────────────
 MODELS = {

@@ -73,23 +73,23 @@ class TestJsonBodyValidation:
 
 class TestVersion:
     def test_version_matches_release(self):
-        assert hancock_agent.VERSION == "0.6.0"
+        assert hancock_agent.VERSION == "0.7.0"
 
     def test_sdk_version_matches_release(self):
         from pathlib import Path
         root = Path(hancock_agent.__file__).parent
-        assert '__version__ = "0.6.0"' in (root / "clients" / "python" / "__init__.py").read_text()
-        assert 'version = "0.6.0"' in (root / "pyproject.toml").read_text()
+        assert '__version__ = "0.7.0"' in (root / "clients" / "python" / "__init__.py").read_text()
+        assert 'version = "0.7.0"' in (root / "pyproject.toml").read_text()
 
     def test_cli_version_flag(self, capsys):
         with patch.object(sys, "argv", ["hancock_agent.py", "--version"]):
             with pytest.raises(SystemExit) as exc:
                 hancock_agent.main()
         assert exc.value.code == 0
-        assert "0.6.0" in capsys.readouterr().out
+        assert "0.7.0" in capsys.readouterr().out
 
     def test_health_reports_version(self, client):
-        assert client.get("/health").get_json()["version"] == "0.6.0"
+        assert client.get("/health").get_json()["version"] == "0.7.0"
 
 
 class TestReadinessFormat:
