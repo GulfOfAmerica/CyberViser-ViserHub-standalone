@@ -115,7 +115,11 @@ python hancock_agent.py --doctor
 # Structured JSON or Markdown export
 python hancock_agent.py --doctor --json
 python hancock_agent.py --doctor --format markdown --output diagnostics.md
+python hancock_agent.py --doctor --format markdown --output diagnostics.md --force   # overwrite an existing file
+python hancock_agent.py --version                                                   # prints Hancock 0.6.0
 ```
+
+`--doctor --output` will not overwrite an existing file unless `--force` is passed. POST endpoints require a JSON object body; arrays, scalars, `null`, malformed JSON, or an empty body return HTTP 400 with a JSON `error` message.
 
 When running the REST server, query `GET /v1/readiness` (JSON, or `/v1/readiness?format=markdown`). All API responses also include `X-Request-ID` propagation and security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
 

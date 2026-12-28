@@ -239,7 +239,7 @@ NIM_BASE_URL    = "https://integrate.api.nvidia.com/v1"
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434") + "/v1"
 DEFAULT_MODEL   = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 CODER_MODEL     = os.getenv("OLLAMA_CODER_MODEL", "qwen2.5-coder:7b")
-VERSION         = "0.5.0"
+VERSION         = "0.6.0"
 
 # ── Available models ──────────────────────────────────────────────────────────
 MODELS = {
@@ -481,6 +481,29 @@ def build_app(client, model: str):
                 del _rate_counts[k]
         return True, "", _RATE_LIMIT - len(timestamps)
 
+    def _json_object():
+        """Parse the request body as a JSON object.
+
+        Returns ``(data, None)`` on success or ``(None, (response, status))`` when the
+        body is missing, malformed, or valid JSON that is not an object (array,
+        string, number, boolean, null). Previously such bodies raised an unhandled
+        ``AttributeError`` and surfaced as HTTP 500.
+        """
+        raw = request.get_data(cache=True)
+        if not raw or not raw.strip():
+            _inc("errors_total")
+            return None, (jsonify({"error": "request body required; expected a JSON object"}), 400)
+        try:
+            data = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            _inc("errors_total")
+            return None, (jsonify({"error": "invalid JSON body"}), 400)
+        if not isinstance(data, dict):
+            _inc("errors_total")
+            kind = "null" if data is None else type(data).__name__
+            return None, (jsonify({"error": f"request body must be a JSON object, got {kind}"}), 400)
+        return data, None
+
     @app.after_request
     def _add_rate_headers(response):
         """Attach X-RateLimit-*, X-Request-ID, and security headers to every response."""
@@ -502,7 +525,7 @@ def build_app(client, model: str):
     @app.route("/health", methods=["GET"])
     def health():
         return jsonify({
-            "status": "ok", "agent": "Hancock",
+            "status": "ok", "agent": "Hancock", "version": VERSION,
             "model": model, "company": "CyberViser",
             "modes": ["pentest", "soc", "auto", "code", "ciso", "sigma", "yara", "ioc", "fuzz"],
             "models_available": MODELS,
@@ -523,6 +546,10 @@ def build_app(client, model: str):
         )
         status_code = 200 if report["ready"] else 503
         fmt = (request.args.get("format") or "json").strip().lower()
+        if fmt not in ("json", "md", "markdown"):
+            return jsonify({
+                "error": f"invalid format '{fmt}'; valid: json, markdown",
+            }), 400
         if fmt in ("md", "markdown"):
             return Response(
                 render_diagnostics_markdown(report),
@@ -568,7 +595,9 @@ def build_app(client, model: str):
             _inc("errors_total")
             return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/chat")
-        data = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         user_msg = data.get("message", "")
         history  = data.get("history", [])
         stream   = data.get("stream", False)
@@ -618,7 +647,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/ask")
-        data = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         question = data.get("question", "")
         mode     = data.get("mode", "auto")
         if not question:
@@ -642,7 +673,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/triage"); _inc("requests_by_mode", "soc")
-        data  = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         alert = data.get("alert", "")
         if not alert:
             _inc("errors_total"); return jsonify({"error": "alert required"}), 400
@@ -669,7 +702,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/hunt"); _inc("requests_by_mode", "soc")
-        data   = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         target = data.get("target", "")
         siem   = data.get("siem", "splunk")
         if not target:
@@ -697,7 +732,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/respond"); _inc("requests_by_mode", "soc")
-        data          = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         incident_type = data.get("incident", "")
         if not incident_type:
             _inc("errors_total"); return jsonify({"error": "incident required"}), 400
@@ -724,7 +761,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/code"); _inc("requests_by_mode", "code")
-        data     = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         task     = data.get("task", "")
         language = data.get("language", "")
         if not task:
@@ -756,7 +795,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/ciso"); _inc("requests_by_mode", "ciso")
-        data     = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         question = data.get("question", "") or data.get("query", "") or data.get("message", "")
         context  = data.get("context", "")
         output   = data.get("output", "advice")
@@ -793,7 +834,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/sigma"); _inc("requests_by_mode", "sigma")
-        data        = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         description = data.get("description", "") or data.get("ttp", "") or data.get("query", "")
         logsource   = data.get("logsource", "")    # e.g. "windows sysmon", "linux auditd", "aws cloudtrail"
         technique   = data.get("technique", "")    # e.g. "T1059.001" — auto-tagged if provided
@@ -839,7 +882,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/yara"); _inc("requests_by_mode", "yara")
-        data        = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         description = data.get("description", "") or data.get("malware", "") or data.get("query", "")
         file_type   = data.get("file_type", "")   # e.g. "PE", "Office macro", "PDF", "script"
         sample_hash = data.get("hash", "")         # optional SHA256 for meta
@@ -885,7 +930,9 @@ def build_app(client, model: str):
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/ioc"); _inc("requests_by_mode", "ioc")
 
-        data = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         indicator = (data.get("indicator") or data.get("ioc") or data.get("query") or "").strip()
         ioc_type  = data.get("type", "auto")
         context   = data.get("context", "")
@@ -918,7 +965,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/fuzz/generate-harness"); _inc("requests_by_mode", "fuzz")
-        data     = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         target   = (data.get("target") or data.get("repo") or "").strip()
         language = data.get("language", "c++")
         if not target:
@@ -953,7 +1002,9 @@ def build_app(client, model: str):
         if not ok:
             _inc("errors_total"); return jsonify({"error": err}), 401 if "Unauthorized" in err else 429
         _inc("requests_total"); _inc("requests_by_endpoint", "/v1/fuzz/triage"); _inc("requests_by_mode", "fuzz")
-        data        = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         crash_log   = (data.get("crash_log") or data.get("log") or "").strip()
         target_bin  = data.get("target", "unknown")
         if not crash_log:
@@ -999,7 +1050,9 @@ def build_app(client, model: str):
                 _inc("errors_total")
                 return jsonify({"error": "Invalid webhook signature"}), 401
 
-        data     = request.get_json(force=True)
+        data, _body_err = _json_object()
+        if _body_err is not None:
+            return _body_err
         alert    = data.get("alert", "")
         source   = data.get("source", "unknown")
         severity = data.get("severity", "unknown")
@@ -1107,6 +1160,8 @@ def main():
     parser.add_argument("--format",  choices=["text", "json", "markdown"], default="text", help="Output format for --doctor")
     parser.add_argument("--json",    action="store_true", dest="json_output", help="Shorthand for --format json with --doctor")
     parser.add_argument("--output",  default=None, help="Write --doctor report to a file path")
+    parser.add_argument("--force",   action="store_true", help="Allow --output to overwrite an existing file")
+    parser.add_argument("--version", action="version", version=f"Hancock {VERSION}")
     args = parser.parse_args()
 
     if args.doctor:
@@ -1119,8 +1174,18 @@ def main():
         else:
             rendered = render_diagnostics_text(report)
         if args.output:
-            with open(args.output, "w", encoding="utf-8") as fh:
-                fh.write(rendered)
+            if os.path.exists(args.output) and not args.force:
+                print(
+                    f"ERROR: {args.output} already exists; pass --force to overwrite it",
+                    file=sys.stderr,
+                )
+                sys.exit(2)
+            try:
+                with open(args.output, "w", encoding="utf-8") as fh:
+                    fh.write(rendered)
+            except OSError as exc:
+                print(f"ERROR: cannot write {args.output}: {exc.strerror or exc}", file=sys.stderr)
+                sys.exit(2)
         else:
             print(rendered, end="")
         sys.exit(0 if report["ready"] else 1)
