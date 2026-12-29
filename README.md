@@ -116,7 +116,7 @@ python hancock_agent.py --doctor
 python hancock_agent.py --doctor --json
 python hancock_agent.py --doctor --format markdown --output diagnostics.md
 python hancock_agent.py --doctor --format markdown --output diagnostics.md --force   # overwrite an existing file
-python hancock_agent.py --version                                                   # prints Hancock 0.7.0
+python hancock_agent.py --version                                                   # prints Hancock 0.8.0
 ```
 
 `--doctor --output` will not overwrite an existing file unless `--force` is passed. POST endpoints require a JSON object body; arrays, scalars, `null`, malformed JSON, or an empty body return HTTP 400 with a JSON `error` message. Text fields must be strings, `history` entries must be objects with string `role` and `content`, and `stream` must be a boolean; otherwise the endpoint returns HTTP 400. Unknown routes and unsupported methods return JSON 404 and 405 errors. `--server` requires `--port`/`HANCOCK_PORT` to be between 1 and 65535.

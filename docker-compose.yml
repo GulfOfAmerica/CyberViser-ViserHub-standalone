@@ -40,7 +40,7 @@ services:
       retries: 3
     labels:
       - "com.cyberviser.project=hancock"
-      - "com.cyberviser.version=0.7.0"
+      - "com.cyberviser.version=0.8.0"
 
   fuzz-env:
     build:

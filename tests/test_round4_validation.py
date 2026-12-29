@@ -193,4 +193,4 @@ class TestSdkCliVersion:
             cwd=SDK_DIR, capture_output=True, text=True, timeout=60,
         )
         assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "hancock 0.7.0"
+        assert proc.stdout.strip() == "hancock 0.8.0"

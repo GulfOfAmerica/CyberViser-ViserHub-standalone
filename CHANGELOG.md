@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 ### Added
 - **Python SDK CLI `--version`** (`clients/python/hancock_cli.py --version`) prints `hancock <version>`
 
