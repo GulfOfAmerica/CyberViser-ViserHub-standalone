@@ -21,7 +21,8 @@ jobs:
       - name: ClusterFuzzLite Batch Run
         uses: google/clusterfuzzlite/actions/run_fuzzers@v1
         with:
-          fuzz-seconds: 43200  # 12-hour nightly batch fuzz run
+          # GitHub-hosted jobs stop after 6 hours; manual runs use a short smoke test
+          fuzz-seconds: ${{ github.event_name == 'workflow_dispatch' && '60' || '18000' }}
           language: python
 
       - name: Upload crash artifacts
