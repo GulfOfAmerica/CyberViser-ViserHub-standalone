@@ -36,6 +36,7 @@ print(h.code("KQL query to detect Pass-the-Hash attacks", language="kql"))
 ```bash
 # Interactive security mode
 python hancock_cli.py
+python hancock_cli.py --version   # prints hancock 0.7.0
 
 # Interactive code mode
 python hancock_cli.py --mode code

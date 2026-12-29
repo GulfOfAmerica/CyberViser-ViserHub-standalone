@@ -9,6 +9,25 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ## [Unreleased]
 
+### Added
+- **Python SDK CLI `--version`** (`clients/python/hancock_cli.py --version`) prints `hancock <version>`
+
+### Fixed
+- **Invalid `HANCOCK_RATE_LIMIT`** (non-numeric, zero, or negative) now falls back to 60 with a warning
+  instead of crashing server startup with `ValueError`
+- **`--doctor --output <dir>`** reports that the path is a directory (exit code 2) instead of a generic write error
+
+### Behavior changes
+- **POST endpoints return HTTP 400 with a JSON error when a field has the wrong type**: non-string text
+  fields (for example `message`, `question`, `alert`, `target`), `history` entries that are not objects with
+  string `role` and `content`, and a non-boolean `stream`. Some of these previously returned HTTP 500.
+  `null` is still treated as not provided
+- **Unknown routes return a JSON 404 and unsupported methods return a JSON 405** (with an `Allow` header)
+  instead of Flask's HTML error pages
+- **`--server` validates the port**: `--port` and `HANCOCK_PORT` must be an integer from 1 to 65535,
+  otherwise the server exits 2 with an error. The port is only checked with `--server`, so an invalid
+  `HANCOCK_PORT` no longer breaks `--doctor`, `--version`, or the interactive CLI
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

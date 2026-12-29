@@ -7,11 +7,25 @@ import argparse
 from hancock_client import HancockClient, MODELS
 
 
+def _sdk_version() -> str:
+    """Return the SDK version from the adjacent __init__.py, or 'unknown'."""
+    init_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "__init__.py")
+    try:
+        with open(init_file, encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("__version__"):
+                    return line.split("=", 1)[1].strip().strip(chr(34) + chr(39))
+    except OSError:
+        pass
+    return "unknown"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="hancock",
         description="Hancock AI Security Agent — Python CLI",
     )
+    parser.add_argument("--version", action="version", version=f"hancock {_sdk_version()}")
     parser.add_argument("--mode",  default="security", choices=["security", "code"],
                         help="Interaction mode (default: security)")
     parser.add_argument("--task",  help="One-shot: task or question to answer")

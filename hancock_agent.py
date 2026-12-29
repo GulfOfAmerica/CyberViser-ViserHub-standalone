@@ -421,6 +421,32 @@ def run_cli(client: OpenAI, model: str):
             history.pop()  # remove failed user message
 
 
+def _env_positive_int(name: str, default: int) -> int:
+    """Read a positive integer env var; fall back to default (with a warning) if invalid."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        value = 0
+    if value < 1:
+        print(f"[Hancock] WARNING: ignoring invalid {name}={raw!r}; using {default}", file=sys.stderr)
+        return default
+    return value
+
+
+def parse_port(value: str) -> int:
+    """Parse a TCP port in the range 1-65535."""
+    try:
+        port = int(str(value).strip())
+    except ValueError:
+        raise ValueError(f"invalid port {value!r}: expected an integer") from None
+    if not 1 <= port <= 65535:
+        raise ValueError(f"invalid port {port}: must be between 1 and 65535")
+    return port
+
+
 # ── REST API server mode ──────────────────────────────────────────────────────
 def build_app(client, model: str):
     """Build and return the Flask app (used by both run_server and tests)."""
@@ -451,7 +477,7 @@ def build_app(client, model: str):
     # ── Auth + rate limiting ───────────────────────────────────────────────────
     _HANCOCK_API_KEY = os.getenv("HANCOCK_API_KEY", "")
     _rate_counts: dict = {}  # ip → [timestamp, ...]
-    _RATE_LIMIT  = int(os.getenv("HANCOCK_RATE_LIMIT", "60"))   # requests/min
+    _RATE_LIMIT  = _env_positive_int("HANCOCK_RATE_LIMIT", 60)   # requests/min
     _RATE_WINDOW = 60  # seconds
 
     def _check_auth_and_rate() -> "tuple[bool, str, int]":
@@ -503,6 +529,56 @@ def build_app(client, model: str):
             kind = "null" if data is None else type(data).__name__
             return None, (jsonify({"error": f"request body must be a JSON object, got {kind}"}), 400)
         return data, None
+
+    _STRING_FIELDS = (
+        "message", "question", "query", "alert", "target", "repo", "incident", "task",
+        "language", "description", "ttp", "malware", "logsource", "technique",
+        "file_type", "hash", "indicator", "ioc", "type", "context", "output",
+        "crash_log", "log", "source", "severity", "siem", "mode",
+    )
+
+    def _field_type_error(data: dict):
+        """Return a 400 JSON error if a known text field or history entry has the wrong type.
+
+        Previously non-string values were interpolated into prompts, echoed back, or
+        crashed with AttributeError/TypeError (HTTP 500) on .strip() or dict lookups.
+        null is still treated as not provided.
+        """
+        for key in _STRING_FIELDS:
+            value = data.get(key)
+            if value is not None and not isinstance(value, str):
+                _inc("errors_total")
+                return jsonify({"error": f"{key} must be a string, got {type(value).__name__}"}), 400
+        history = data.get("history")
+        if isinstance(history, list):
+            for index, item in enumerate(history):
+                if (
+                    not isinstance(item, dict)
+                    or not isinstance(item.get("role"), str)
+                    or not isinstance(item.get("content"), str)
+                ):
+                    _inc("errors_total")
+                    return jsonify({
+                        "error": f"history[{index}] must be an object with string 'role' and 'content'",
+                    }), 400
+        stream = data.get("stream")
+        if stream is not None and not isinstance(stream, bool):
+            _inc("errors_total")
+            return jsonify({"error": f"stream must be a boolean, got {type(stream).__name__}"}), 400
+        return None
+
+    @app.errorhandler(404)
+    def _not_found(exc):
+        return jsonify({"error": "not found", "path": request.path}), 404
+
+    @app.errorhandler(405)
+    def _method_not_allowed(exc):
+        response = jsonify({"error": f"method {request.method} not allowed for {request.path}"})
+        response.status_code = 405
+        valid = getattr(exc, "valid_methods", None)
+        if valid:
+            response.headers["Allow"] = ", ".join(sorted(valid))
+        return response
 
     @app.after_request
     def _add_rate_headers(response):
@@ -598,6 +674,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         user_msg = data.get("message", "")
         history  = data.get("history", [])
         stream   = data.get("stream", False)
@@ -650,6 +729,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         question = data.get("question", "")
         mode     = data.get("mode", "auto")
         if not question:
@@ -676,6 +758,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         alert = data.get("alert", "")
         if not alert:
             _inc("errors_total"); return jsonify({"error": "alert required"}), 400
@@ -705,6 +790,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         target = data.get("target", "")
         siem   = data.get("siem", "splunk")
         if not target:
@@ -735,6 +823,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         incident_type = data.get("incident", "")
         if not incident_type:
             _inc("errors_total"); return jsonify({"error": "incident required"}), 400
@@ -764,6 +855,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         task     = data.get("task", "")
         language = data.get("language", "")
         if not task:
@@ -798,6 +892,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         question = data.get("question", "") or data.get("query", "") or data.get("message", "")
         context  = data.get("context", "")
         output   = data.get("output", "advice")
@@ -837,6 +934,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         description = data.get("description", "") or data.get("ttp", "") or data.get("query", "")
         logsource   = data.get("logsource", "")    # e.g. "windows sysmon", "linux auditd", "aws cloudtrail"
         technique   = data.get("technique", "")    # e.g. "T1059.001" — auto-tagged if provided
@@ -885,6 +985,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         description = data.get("description", "") or data.get("malware", "") or data.get("query", "")
         file_type   = data.get("file_type", "")   # e.g. "PE", "Office macro", "PDF", "script"
         sample_hash = data.get("hash", "")         # optional SHA256 for meta
@@ -933,6 +1036,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         indicator = (data.get("indicator") or data.get("ioc") or data.get("query") or "").strip()
         ioc_type  = data.get("type", "auto")
         context   = data.get("context", "")
@@ -968,6 +1074,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         target   = (data.get("target") or data.get("repo") or "").strip()
         language = data.get("language", "c++")
         if not target:
@@ -1005,6 +1114,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         crash_log   = (data.get("crash_log") or data.get("log") or "").strip()
         target_bin  = data.get("target", "unknown")
         if not crash_log:
@@ -1053,6 +1165,9 @@ def build_app(client, model: str):
         data, _body_err = _json_object()
         if _body_err is not None:
             return _body_err
+        _type_err = _field_type_error(data)
+        if _type_err is not None:
+            return _type_err
         alert    = data.get("alert", "")
         source   = data.get("source", "unknown")
         severity = data.get("severity", "unknown")
@@ -1155,7 +1270,8 @@ def main():
     parser.add_argument("--api-key", default=os.getenv("NVIDIA_API_KEY"), help="NVIDIA NIM API key (only needed for --backend nvidia)")
     parser.add_argument("--model",   default=None, help="Model ID (overrides backend default)")
     parser.add_argument("--server",  action="store_true", help="Run as REST API server")
-    parser.add_argument("--port",    type=int, default=int(os.getenv("HANCOCK_PORT", "5000")))
+    parser.add_argument("--port",    default=None,
+                        help="REST API port (default: HANCOCK_PORT or 5000; must be 1-65535)")
     parser.add_argument("--doctor",  action="store_true", help="Run readiness diagnostics and hub inventory, then exit")
     parser.add_argument("--format",  choices=["text", "json", "markdown"], default="text", help="Output format for --doctor")
     parser.add_argument("--json",    action="store_true", dest="json_output", help="Shorthand for --format json with --doctor")
@@ -1163,6 +1279,14 @@ def main():
     parser.add_argument("--force",   action="store_true", help="Allow --output to overwrite an existing file")
     parser.add_argument("--version", action="version", version=f"Hancock {VERSION}")
     args = parser.parse_args()
+
+    if args.server:
+        raw_port = args.port if args.port is not None else os.getenv("HANCOCK_PORT", "5000")
+        try:
+            args.port = parse_port(raw_port)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(2)
 
     if args.doctor:
         report = collect_diagnostics(model=args.model)
@@ -1174,6 +1298,9 @@ def main():
         else:
             rendered = render_diagnostics_text(report)
         if args.output:
+            if os.path.isdir(args.output):
+                print(f"ERROR: {args.output} is a directory; pass a file path", file=sys.stderr)
+                sys.exit(2)
             if os.path.exists(args.output) and not args.force:
                 print(
                     f"ERROR: {args.output} already exists; pass --force to overwrite it",
